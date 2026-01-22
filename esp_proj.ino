@@ -7,7 +7,7 @@
 #include <ESP8266WiFi.h>
 #include <BlynkSimpleEsp8266.h>
 
-char ssid[] = "Genial";     // ⚠️ ต้องเป็น 2.4GHz
+char ssid[] = "Genial";
 char pass[] = "Geni@l020254";
 
 #define MQ2_PIN A0
@@ -17,9 +17,9 @@ BlynkTimer timer;
 
 // ====== PARAMETER ที่จูนแล้ว ======
 float emaValue = 0;
-float alpha = 0.15;          // ความนิ่ง (0.1–0.2 ดีสุด)
+float alpha = 0.15;
 int baseline = 0;
-int triggerOffset = 250;     // เผื่อจริง (ไม่ false alarm)
+int triggerOffset = 250;
 int hysteresis = 60;
 
 // ====== STATE ======
