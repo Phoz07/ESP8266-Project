@@ -7,89 +7,59 @@
 #include <ESP8266WiFi.h>
 #include <BlynkSimpleEsp8266.h>
 
-char ssid[] = "Genial";
-char pass[] = "Geni@l020254";
+char ssid[] = "Sakditad";
+char pass[] = "12345678";
 
 #define MQ2_PIN A0
-#define BUZZER_PIN D5
+
+int sensorValue = 0;
+int smokeThreshold = 700;
 
 BlynkTimer timer;
 
-// ====== PARAMETER ที่จูนแล้ว ======
-float emaValue = 0;
-float alpha = 0.15;
-int baseline = 0;
-int triggerOffset = 250;
-int hysteresis = 60;
+String getUptimeString() {
+  unsigned long runMillis = millis();
+  unsigned long allSeconds = runMillis / 1000;
+  int runHours = allSeconds / 3600;
+  int secsRemaining = allSeconds % 3600;
+  int runMinutes = secsRemaining / 60;
+  int runSeconds = secsRemaining % 60;
 
-// ====== STATE ======
-bool smokeDetected = false;
-bool eventSent = false;
-
-// ---------- CALIBRATION ----------
-void calibrateMQ2() {
-  Serial.println("Warming MQ-2 & Calibrating (15s)...");
-  long sum = 0;
-
-  for (int i = 0; i < 150; i++) {
-    sum += analogRead(MQ2_PIN);
-    delay(100);
-  }
-
-  baseline = sum / 150;
-  emaValue = baseline;
-
-  Serial.print("Baseline: ");
-  Serial.println(baseline);
-  Serial.print("Trigger: ");
-  Serial.println(baseline + triggerOffset);
+  char buf[20];
+  sprintf(buf, "%02d:%02d:%02d", runHours, runMinutes, runSeconds);
+  return String(buf);
 }
 
-// ---------- SENSOR LOOP ----------
-void smokeTask() {
-  int raw = analogRead(MQ2_PIN);
+void sendSensorData() {
+  int sensorValue = analogRead(MQ2_PIN);
+  Blynk.virtualWrite(V1, sensorValue);
 
-  // EMA filter (แทน resistor + capacitor)
-  emaValue = (alpha * raw) + ((1 - alpha) * emaValue);
+  String uptime = getUptimeString();
+  Blynk.virtualWrite(V2, uptime);
 
-  int triggerHigh = baseline + triggerOffset;
-  int triggerLow  = triggerHigh - hysteresis;
+  Serial.print("Uptime: ");
+  Serial.print(uptime);
+  Serial.print(" | Smoke: ");
+  Serial.println(sensorValue);
 
-  Serial.print("RAW: ");
-  Serial.print(raw);
-  Serial.print(" | EMA: ");
-  Serial.println((int)emaValue);
-
-  Blynk.virtualWrite(V1, (int)emaValue);
-
-  // ---- Detect Smoke ----
-  if (!smokeDetected && emaValue > triggerHigh) {
-    smokeDetected = true;
-    digitalWrite(BUZZER_PIN, HIGH);
-
-    if (!eventSent) {
-      Blynk.logEvent("smoke_alert", "🔥 Smoke detected!");
-      eventSent = true;
+  if (sensorValue > smokeThreshold) {
+    static unsigned long lastTrigger = 0;
+    if (millis() - lastTrigger > 15000) {
+      Blynk.logEvent("smoke_alert", "อันตราย! ตรวจพบควันไฟ!");
+      Blynk.logEvent("smoke_alert");
+      lastTrigger = millis();
     }
-  }
-
-  // ---- Clear Smoke ----
-  if (smokeDetected && emaValue < triggerLow) {
-    smokeDetected = false;
-    digitalWrite(BUZZER_PIN, LOW);
-    eventSent = false;
   }
 }
 
 void setup() {
-  Serial.begin(9600);
-  pinMode(BUZZER_PIN, OUTPUT);
+  Serial.begin(115200);
+
+  pinMode(MQ2_PIN, INPUT);
 
   Blynk.begin(BLYNK_AUTH_TOKEN, ssid, pass);
 
-  calibrateMQ2();
-
-  timer.setInterval(1000L, smokeTask);
+  timer.setInterval(30000L, sendSensorData);
 }
 
 void loop() {
